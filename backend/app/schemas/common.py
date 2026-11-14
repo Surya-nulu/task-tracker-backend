@@ -1,6 +1,7 @@
-from typing import Any, List, Optional
+from datetime import timezone
+from typing import Annotated, Any, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field
 
 
 class ErrorResponse(BaseModel):
@@ -15,4 +16,7 @@ class ValidationErrorResponse(ErrorResponse):
 
     errors: Optional[List[Any]] = None
 
+
+# Rejects naive datetimes with a 422 and converts every accepted value to UTC,
+# so the API stores and echoes UTC regardless of the offset the client sent.
 UtcDatetime = Annotated[AwareDatetime, AfterValidator(lambda v: v.astimezone(timezone.utc))]

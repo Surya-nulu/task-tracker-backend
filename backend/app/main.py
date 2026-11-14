@@ -9,7 +9,7 @@ from app.core.config import get_settings
 from app.core.database import engine
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
-from app.routers import auth, health
+from app.routers import auth, health, tasks
 
 settings = get_settings()
 log = logging.getLogger(__name__)
@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 OPENAPI_TAGS = [
     {"name": "health", "description": "Liveness and dependency checks."},
     {"name": "auth", "description": "Registration, login and the current user."},
+    {"name": "tasks", "description": "Your tasks. Other users' tasks are invisible (404)."},
     # auth / tasks / alarms tags arrive in Phases 3-5.
 ]
 
@@ -34,7 +35,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="Task & Alarm API",
-        version="0.3.0",
+        version="0.4.0",
         openapi_tags=OPENAPI_TAGS,
         lifespan=lifespan,
         # Swagger is dev-only; Phase 18 hardens this further.
@@ -49,11 +50,14 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        # Browsers hide non-standard response headers from JS unless exposed.
+        expose_headers=["X-Total-Count"],
     )
 
     register_exception_handlers(app)
     app.include_router(health.router, prefix=settings.API_PREFIX)
     app.include_router(auth.router, prefix=settings.API_PREFIX)
+    app.include_router(tasks.router, prefix=settings.API_PREFIX)
 
     return app
 

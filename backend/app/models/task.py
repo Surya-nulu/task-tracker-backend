@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
 )
@@ -24,6 +25,9 @@ class Task(Base, TimestampMixin):
     __tablename__ = "tasks"
     __table_args__ = (
         CheckConstraint("status IN ('pending', 'completed')", name="status_valid"),
+        # Serves "my tasks, newest first" (read backwards). Its leading user_id
+        # column also covers the FK, so no separate user_id index is needed.
+        Index("ix_tasks_user_id_created_at", "user_id", "created_at", "id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -32,7 +36,6 @@ class Task(Base, TimestampMixin):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE"),
-        index=True,
         nullable=False,
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
