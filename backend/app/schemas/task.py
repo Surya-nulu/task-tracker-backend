@@ -21,7 +21,7 @@ class TaskCreate(BaseModel):
 
     title: str = Field(..., min_length=1, max_length=200, examples=["Complete project report"])
     description: Optional[str] = Field(None, max_length=2000)
-    due_at: Optional[UtcDatetime] = Field(None, examples=["2026-10-02T22:30:00+05:30"])
+    due_at: Optional[UtcDatetime] = Field(None, examples=["2030-01-02T22:30:00+05:30"])
 
 
 class TaskUpdate(BaseModel):
@@ -33,10 +33,10 @@ class TaskUpdate(BaseModel):
         use_enum_values=True,
     )
 
-    title: Optional[str] = Field(None, min_length=1, max_length=200)
-    description: Optional[str] = Field(None, max_length=2000)
-    due_at: Optional[UtcDatetime] = None
-    status: Optional[TaskStatus] = None
+    title: Optional[str] = Field(None, min_length=1, max_length=200, examples=["Final project report"])
+    description: Optional[str] = Field(None, max_length=2000, examples=["Include Q3 numbers"])
+    due_at: Optional[UtcDatetime] = Field(None, examples=["2030-01-05T09:00:00+05:30"])
+    status: Optional[TaskStatus] = Field(None, examples=["completed"])
 
     @model_validator(mode="after")
     def reject_null_for_required_columns(self) -> "TaskUpdate":

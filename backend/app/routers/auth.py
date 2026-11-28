@@ -6,7 +6,7 @@ from app.core.database import get_db
 from app.core.security import create_access_token
 from app.dependencies.auth import CurrentUser
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserRead
-from app.schemas.common import ErrorResponse, ValidationErrorResponse
+from app.schemas.common import UNAUTHORIZED, VALIDATION_ERROR, error_response
 from app.services import auth_service
 
 settings = get_settings()
@@ -20,11 +20,12 @@ router = APIRouter(prefix="/auth", tags=["auth"])
     status_code=status.HTTP_201_CREATED,
     summary="Create an account",
     responses={
-        409: {"model": ErrorResponse, "description": "Email already registered"},
-        422: {"model": ValidationErrorResponse},
+        409: error_response("Email already registered", "Email already registered", "conflict"),
+        **VALIDATION_ERROR,
     },
 )
 async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)) -> UserRead:
+    """Emails are stored lowercased. Passwords are 8–64 characters (at most 72 bytes in UTF-8)."""
     user = await auth_service.register(db, body.email, body.password)
     return UserRead.model_validate(user)
 
@@ -34,11 +35,12 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)) ->
     response_model=TokenResponse,
     summary="Exchange credentials for an access token",
     responses={
-        401: {"model": ErrorResponse, "description": "Invalid email or password"},
-        422: {"model": ValidationErrorResponse},
+        401: error_response("Wrong email or password", "Invalid email or password", "unauthorized"),
+        **VALIDATION_ERROR,
     },
 )
 async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+    """Copy `access_token`, click **Authorize** at the top of this page, and paste it."""
     user = await auth_service.authenticate(db, body.email, body.password)
     return TokenResponse(
         access_token=create_access_token(user.id),
@@ -50,7 +52,8 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)) -> Token
     "/me",
     response_model=UserRead,
     summary="The currently authenticated user",
-    responses={401: {"model": ErrorResponse, "description": "Missing, invalid or expired token"}},
+    responses=UNAUTHORIZED,
 )
 async def me(user: CurrentUser) -> UserRead:
+    """A quick way to check that a token is still valid."""
     return UserRead.model_validate(user)

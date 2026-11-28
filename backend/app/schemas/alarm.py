@@ -24,13 +24,13 @@ class AlarmCreate(BaseModel):
     # task_id comes from the path, never the body; extra="forbid" makes it a 422.
     model_config = ConfigDict(extra="forbid")
 
-    trigger_at: FutureUtcDatetime = Field(..., examples=["2026-12-01T09:00:00+05:30"])
+    trigger_at: FutureUtcDatetime = Field(..., examples=["2030-01-01T09:00:00+05:30"])
 
 
 class AlarmUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    trigger_at: FutureUtcDatetime = Field(..., examples=["2026-12-01T09:30:00+05:30"])
+    trigger_at: FutureUtcDatetime = Field(..., examples=["2030-01-01T09:30:00+05:30"])
 
 
 class AlarmRead(BaseModel):

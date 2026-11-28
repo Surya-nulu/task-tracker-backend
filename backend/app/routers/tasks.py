@@ -1,36 +1,62 @@
 import uuid
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Body, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.dependencies.auth import CurrentUser
-from app.schemas.common import ErrorResponse, ValidationErrorResponse
+from app.schemas.common import UNAUTHORIZED, VALIDATION_ERROR, error_response
 from app.schemas.task import TaskCreate, TaskRead, TaskStatus, TaskUpdate
 from app.services import task_service
 
 router = APIRouter(
     prefix="/tasks",
     tags=["tasks"],
-    responses={
-        401: {"model": ErrorResponse, "description": "Missing, invalid or expired token"},
-        422: {"model": ValidationErrorResponse},
-    },
+    responses={**UNAUTHORIZED, **VALIDATION_ERROR},
 )
 
-NOT_FOUND = {404: {"model": ErrorResponse, "description": "Task not found (or not yours)"}}
+NOT_FOUND = {404: error_response("Task not found (or not yours)", "Task not found", "not_found")}
+
+TOTAL_COUNT_HEADER = {
+    200: {
+        "headers": {
+            "X-Total-Count": {
+                "description": "Matching tasks before limit/offset are applied",
+                "schema": {"type": "integer"},
+            }
+        }
+    }
+}
+
+# Shown as a dropdown in Swagger's "Try it out" for PUT. FastAPI strips null values from
+# OpenAPI examples, so a {"due_at": null} example would render as {}.
+UPDATE_EXAMPLES = {
+    "rename": {"summary": "Change only the title", "value": {"title": "Final project report"}},
+    "reschedule": {
+        "summary": "Move the due date",
+        "value": {"due_at": "2030-01-05T09:00:00+05:30"},
+    },
+    "reopen": {"summary": "Set back to pending", "value": {"status": "pending"}},
+}
 
 
 @router.post("", response_model=TaskRead, status_code=status.HTTP_201_CREATED, summary="Create a task")
 async def create_task(
     body: TaskCreate, user: CurrentUser, db: AsyncSession = Depends(get_db)
 ) -> TaskRead:
+    """New tasks start as `pending`. `due_at` is optional, must include a timezone, and is
+    returned in UTC."""
     task = await task_service.create_task(db, user.id, body)
     return TaskRead.model_validate(task)
 
 
-@router.get("", response_model=List[TaskRead], summary="List your tasks, newest first")
+@router.get(
+    "",
+    response_model=List[TaskRead],
+    summary="List your tasks, newest first",
+    responses=TOTAL_COUNT_HEADER,
+)
 async def list_tasks(
     response: Response,
     user: CurrentUser,
@@ -40,6 +66,8 @@ async def list_tasks(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ) -> List[TaskRead]:
+    """Filter with `status`, page with `limit` / `offset`. The `X-Total-Count` header holds the
+    total number of matching tasks."""
     tasks, total = await task_service.list_tasks(
         db, user.id, status=status_filter, limit=limit, offset=offset
     )
@@ -51,6 +79,7 @@ async def list_tasks(
 async def get_task(
     task_id: uuid.UUID, user: CurrentUser, db: AsyncSession = Depends(get_db)
 ) -> TaskRead:
+    """Returns the task with its alarms embedded."""
     task = await task_service.get_task(db, user.id, task_id)
     return TaskRead.model_validate(task)
 
@@ -62,8 +91,13 @@ async def get_task(
     responses=NOT_FOUND,
 )
 async def update_task(
-    task_id: uuid.UUID, body: TaskUpdate, user: CurrentUser, db: AsyncSession = Depends(get_db)
+    task_id: uuid.UUID,
+    body: Annotated[TaskUpdate, Body(openapi_examples=UPDATE_EXAMPLES)],
+    user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
 ) -> TaskRead:
+    """Partial update. `null` clears `due_at` or `description`; `null` for `title` or `status`
+    is a 422."""
     task = await task_service.update_task(db, user.id, task_id, body)
     return TaskRead.model_validate(task)
 
@@ -77,6 +111,7 @@ async def update_task(
 async def complete_task(
     task_id: uuid.UUID, user: CurrentUser, db: AsyncSession = Depends(get_db)
 ) -> TaskRead:
+    """Alarms on a completed task don't fire. `PUT {"status": "pending"}` re-enables them."""
     task = await task_service.complete_task(db, user.id, task_id)
     return TaskRead.model_validate(task)
 
@@ -91,5 +126,6 @@ async def complete_task(
 async def delete_task(
     task_id: uuid.UUID, user: CurrentUser, db: AsyncSession = Depends(get_db)
 ) -> Response:
+    """Permanent. The task's alarms are deleted with it."""
     await task_service.delete_task(db, user.id, task_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

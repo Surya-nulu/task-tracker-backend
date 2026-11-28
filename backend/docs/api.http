@@ -1,0 +1,201 @@
+# Task & Alarm API: full regression flow (Phase 6).
+# Needs the REST Client extension (humao.rest-client). Click "Send Request" above each
+# request, top to bottom: later requests read tokens and ids from earlier responses.
+# Emails carry a timestamp, so the whole file can be replayed without 409s.
+
+@baseUrl = http://localhost:8000/api
+@password = password123
+
+### 0. Health -> 200
+GET {{baseUrl}}/health
+
+
+### 1. Register user A -> 201
+# @name registerA
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "a-{{$timestamp}}@x.com",
+  "password": "{{password}}"
+}
+
+
+### 2. Login user A -> 200 (steps 3-4 of the Swagger flow happen automatically here)
+# @name loginA
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{registerA.response.body.$.email}}",
+  "password": "{{password}}"
+}
+
+
+### 2a. Who am I -> 200
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+
+### 2b. No token -> 401
+GET {{baseUrl}}/tasks
+
+
+### 5. Create task -> 201
+# @name task
+POST {{baseUrl}}/tasks
+Content-Type: application/json
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+{
+  "title": "Complete project report",
+  "due_at": "2030-01-02T22:30:00+05:30"
+}
+
+
+### 6. List tasks -> 200, header X-Total-Count
+GET {{baseUrl}}/tasks?limit=10
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+
+### 7. Update task (partial) -> 200, only title changes
+PUT {{baseUrl}}/tasks/{{task.response.body.$.id}}
+Content-Type: application/json
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+{
+  "title": "Final project report"
+}
+
+
+### 8. Create alarm one hour from now -> 201
+# @name alarm
+POST {{baseUrl}}/tasks/{{task.response.body.$.id}}/alarms
+Content-Type: application/json
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+{
+  "trigger_at": "{{$datetime iso8601 1 h}}"
+}
+
+
+### 8a. Alarm in the past -> 422
+POST {{baseUrl}}/tasks/{{task.response.body.$.id}}/alarms
+Content-Type: application/json
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+{
+  "trigger_at": "2020-01-01T00:00:00Z"
+}
+
+
+### 9. List alarms -> 200, one alarm
+GET {{baseUrl}}/tasks/{{task.response.body.$.id}}/alarms
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+
+### 9a. Task embeds its alarm -> 200
+GET {{baseUrl}}/tasks/{{task.response.body.$.id}}
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+
+### 9b. Reschedule alarm -> 200
+PUT {{baseUrl}}/alarms/{{alarm.response.body.$.id}}
+Content-Type: application/json
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+{
+  "trigger_at": "{{$datetime iso8601 2 h}}"
+}
+
+
+### 9c. Ack an alarm that hasn't fired -> 409
+POST {{baseUrl}}/alarms/{{alarm.response.body.$.id}}/ack
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+
+### 9d. Missed alarms -> 200, []
+GET {{baseUrl}}/alarms/missed
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+
+### 10. Complete task -> 200, status "completed"
+PATCH {{baseUrl}}/tasks/{{task.response.body.$.id}}/complete
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+
+### B1. Register user B -> 201
+# @name registerB
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "b-{{$timestamp}}@x.com",
+  "password": "{{password}}"
+}
+
+
+### B2. Login user B -> 200
+# @name loginB
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{registerB.response.body.$.email}}",
+  "password": "{{password}}"
+}
+
+
+### B3. B's task list -> 200, [] and X-Total-Count: 0
+GET {{baseUrl}}/tasks
+Authorization: Bearer {{loginB.response.body.$.access_token}}
+
+
+### B4. B reads A's task -> 404
+GET {{baseUrl}}/tasks/{{task.response.body.$.id}}
+Authorization: Bearer {{loginB.response.body.$.access_token}}
+
+
+### B5. B updates A's task -> 404
+PUT {{baseUrl}}/tasks/{{task.response.body.$.id}}
+Content-Type: application/json
+Authorization: Bearer {{loginB.response.body.$.access_token}}
+
+{
+  "title": "hijacked"
+}
+
+
+### B6. B adds an alarm to A's task -> 404
+POST {{baseUrl}}/tasks/{{task.response.body.$.id}}/alarms
+Content-Type: application/json
+Authorization: Bearer {{loginB.response.body.$.access_token}}
+
+{
+  "trigger_at": "{{$datetime iso8601 1 h}}"
+}
+
+
+### B7. B deletes A's alarm -> 404
+DELETE {{baseUrl}}/alarms/{{alarm.response.body.$.id}}
+Authorization: Bearer {{loginB.response.body.$.access_token}}
+
+
+### B8. B deletes A's task -> 404
+DELETE {{baseUrl}}/tasks/{{task.response.body.$.id}}
+Authorization: Bearer {{loginB.response.body.$.access_token}}
+
+
+### 11. A deletes the task -> 204
+DELETE {{baseUrl}}/tasks/{{task.response.body.$.id}}
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+
+### 11a. Task is gone -> 404
+GET {{baseUrl}}/tasks/{{task.response.body.$.id}}
+Authorization: Bearer {{loginA.response.body.$.access_token}}
+
+
+### 11b. Its alarm went with it -> 404
+DELETE {{baseUrl}}/alarms/{{alarm.response.body.$.id}}
+Authorization: Bearer {{loginA.response.body.$.access_token}}

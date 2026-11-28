@@ -14,12 +14,23 @@ from app.routers import alarms, auth, health, tasks
 settings = get_settings()
 log = logging.getLogger(__name__)
 
+DESCRIPTION = """
+Backend for the Task & Alarm app.
+
+**Authorize in Swagger:** `POST /api/auth/register` → `POST /api/auth/login` → copy
+`access_token` → **Authorize** (top right) → paste → **Authorize** → **Close**.
+
+- Datetimes must include a timezone (`Z` or `+05:30`). Responses are always UTC.
+- Other users' tasks and alarms return **404**, never 403.
+- Every error has the same body: `{"detail": "...", "code": "..."}`.
+"""
+
+# Order here is the order of sections in Swagger: the happy path first.
 OPENAPI_TAGS = [
-    {"name": "health", "description": "Liveness and dependency checks."},
     {"name": "auth", "description": "Registration, login and the current user."},
     {"name": "tasks", "description": "Your tasks. Other users' tasks are invisible (404)."},
     {"name": "alarms", "description": "Alarms on your tasks, plus missed-alarm reconciliation."},
-    # auth / tasks / alarms tags arrive in Phases 3-5.
+    {"name": "health", "description": "Liveness and dependency checks."},
 ]
 
 
@@ -36,9 +47,13 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="Task & Alarm API",
-        version="0.5.0",
+        version="0.6.0",
+        description=DESCRIPTION,
         openapi_tags=OPENAPI_TAGS,
         lifespan=lifespan,
+        # persistAuthorization keeps the pasted token across page reloads (stored in the
+        # browser's localStorage), which is why /docs must stay dev-only.
+        swagger_ui_parameters={"persistAuthorization": True, "displayRequestDuration": True},
         # Swagger is dev-only; Phase 18 hardens this further.
         docs_url=None if settings.is_production else "/docs",
         redoc_url=None if settings.is_production else "/redoc",
