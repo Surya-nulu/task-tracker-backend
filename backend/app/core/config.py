@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
     # --- Redis / Celery (consumed from Phase 9) --------------------------
-    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_URL: str = "redis://127.0.0.1:6379/0"
     CELERY_BROKER_URL: Optional[str] = None
 
     # --- Application -----------------------------------------------------

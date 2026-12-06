@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.database import engine
+from app.core.redis import create_redis
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.routers import alarms, auth, health, tasks
@@ -36,9 +37,12 @@ OPENAPI_TAGS = [
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Created here, not at import time, so each uvicorn worker process gets its own pool.
+    app.state.redis = create_redis()
     log.info("startup complete (environment=%s)", settings.ENVIRONMENT)
     yield  # Phase 12 starts the Redis subscriber task here.
     log.info("shutting down")
+    await app.state.redis.aclose()
     await engine.dispose()
 
 

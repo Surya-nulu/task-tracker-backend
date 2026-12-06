@@ -13,6 +13,17 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  redis:
+      image: redis:7-alpine
+      container_name: task_tracker_redis
+      ports:
+        # Loopback only: dev Redis has no password.
+        - "127.0.0.1:6379:6379"
+      healthcheck:
+        test: ["CMD", "redis-cli", "ping"]
+        interval: 5s
+        timeout: 3s
+        retries: 10
   pgadmin:
     image: dpage/pgadmin4
     container_name: task_tracker_pgadmin

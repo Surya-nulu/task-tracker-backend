@@ -119,6 +119,7 @@ export interface ApiError {
 }
 
 export interface HealthResponse {
-  status: string
-  database: string
+  status: 'ok' | 'error'
+  database: 'ok' | 'error'
+  redis: 'ok' | 'error'
 }
