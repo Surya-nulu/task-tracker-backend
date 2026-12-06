@@ -2,9 +2,11 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { authApi, errorMessage } from '@/services/api'
+import { errorMessage } from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
+const auth = useAuthStore()
 
 const email = ref('')
 const password = ref('')
@@ -15,8 +17,8 @@ async function onSubmit() {
   busy.value = true
   error.value = ''
   try {
-    await authApi.register({ email: email.value, password: password.value })
-    await router.push({ name: 'login', query: { registered: '1' } })
+    await auth.register(email.value, password.value)
+    await router.push({ name: 'dashboard' })
   } catch (err) {
     error.value = errorMessage(err)
   } finally {

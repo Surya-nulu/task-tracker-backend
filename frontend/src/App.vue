@@ -1,14 +1,32 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
+import { storeToRefs } from 'pinia'
+import { RouterLink, RouterView, useRouter } from 'vue-router'
+
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const { user, isAuthenticated } = storeToRefs(auth)
+const router = useRouter()
+
+async function onLogout() {
+  auth.logout()
+  await router.push({ name: 'login' })
+}
 </script>
 
 <template>
   <header class="topbar">
     <strong>Task &amp; Alarm</strong>
     <nav class="inline">
-      <RouterLink to="/dashboard">Dashboard</RouterLink>
-      <RouterLink to="/login">Sign in</RouterLink>
-      <RouterLink to="/register">Register</RouterLink>
+      <template v-if="isAuthenticated">
+        <RouterLink to="/dashboard">Dashboard</RouterLink>
+        <span>{{ user?.email }}</span>
+        <button @click="onLogout">Log out</button>
+      </template>
+      <template v-else>
+        <RouterLink to="/login">Sign in</RouterLink>
+        <RouterLink to="/register">Register</RouterLink>
+      </template>
     </nav>
   </header>
   <div class="container">

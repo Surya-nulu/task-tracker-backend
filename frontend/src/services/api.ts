@@ -21,16 +21,40 @@ import type {
 // Relative base URL: Vite's dev proxy (and nginx in Phase 16) forwards /api to FastAPI,
 // so the browser only ever talks to its own origin and CORS never comes into play.
 export const api = axios.create({ baseURL: '/api', timeout: 10_000 })
-
-// Phase 7 only: keeps the token in memory so the dashboard works after logging in
-// (lost on page refresh). Phase 8 replaces this with the auth store + interceptors.
-export function setAccessToken(token: string | null): void {
-  if (token) {
-    api.defaults.headers.common['Authorization'] = `Bearer ${token}`
-  } else {
-    delete api.defaults.headers.common['Authorization']
-  }
+interface AuthHooks {
+  getToken: () => string | null
+  onUnauthorized: () => void
 }
+
+// Filled in by main.ts. api.ts must not import the auth store or the router: both import api.ts.
+let authHooks: AuthHooks = { getToken: () => null, onUnauthorized: () => {} }
+
+export function configureAuth(hooks: AuthHooks): void {
+  authHooks = hooks
+}
+
+// A 401 from these means "wrong credentials", not "session expired".
+const NO_LOGOUT_ON_401 = ['/auth/login', '/auth/register']
+
+api.interceptors.request.use((config) => {
+  const token = authHooks.getToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
+api.interceptors.response.use(
+  (response) => response,
+  (error: unknown) => {
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 401 &&
+      !NO_LOGOUT_ON_401.includes(error.config?.url ?? '')
+    ) {
+      authHooks.onUnauthorized()
+    }
+    return Promise.reject(error)
+  },
+)
 
 /** Turns any thrown value into one line a user can read. */
 export function errorMessage(err: unknown): string {

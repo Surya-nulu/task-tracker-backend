@@ -2,24 +2,32 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { authApi, errorMessage, setAccessToken } from '@/services/api'
+import { errorMessage } from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 
 const email = ref('')
 const password = ref('')
 const error = ref('')
 const busy = ref(false)
-const justRegistered = route.query.registered === '1'
+
+// Only in-app paths: "//evil.example" would be treated as another origin.
+function redirectTarget(): string {
+  const target = route.query.redirect
+  return typeof target === 'string' && target.startsWith('/') && !target.startsWith('//')
+    ? target
+    : '/dashboard'
+}
 
 async function onSubmit() {
   busy.value = true
   error.value = ''
   try {
-    const { access_token } = await authApi.login({ email: email.value, password: password.value })
-    setAccessToken(access_token)
-    await router.push({ name: 'dashboard' })
+    await auth.login(email.value, password.value)
+    await router.push(redirectTarget())
   } catch (err) {
     error.value = errorMessage(err)
   } finally {
@@ -32,7 +40,6 @@ async function onSubmit() {
   <main class="narrow">
     <form class="card stack" @submit.prevent="onSubmit">
       <h1>Sign in</h1>
-      <p v-if="justRegistered" class="banner info">Account created. Sign in below.</p>
       <p v-if="error" class="banner error" role="alert">{{ error }}</p>
       <label>
         Email
